@@ -1,0 +1,128 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Payroll Run</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            max-width: 900px;
+            margin: 40px auto;
+            padding: 0 16px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 16px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px 12px;
+            text-align: right;
+        }
+
+        th {
+            background: #f4f4f4;
+            text-align: center;
+        }
+
+            td:first-child, th:first-child {
+                text-align: left;
+            }
+
+        .status {
+            margin: 12px 0;
+            font-weight: bold;
+        }
+
+        .error {
+            color: red;
+        }
+
+        .ok {
+            color: green;
+        }
+    </style>
+</head>
+<body>
+    <h2>Payroll Run Module</h2>
+
+    <label>Month: <input type="number" id="month" min="1" max="12" value="6"></label>
+    <label style="margin-left:16px">Year: <input type="number" id="year" value="2026"></label>
+    <button onclick="runPayroll()" style="margin-left:16px">Run Payroll</button>
+    <button onclick="loadPayroll()" style="margin-left:8px">View Existing Run</button>
+
+    <div id="status" class="status"></div>
+    <div id="result"></div>
+
+    <script>
+        const fmt = n => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+        const month = () => document.getElementById('month').value;
+        const year = () => document.getElementById('year').value;
+        let currentRunId = null;
+
+        function runIdFromMonth() {
+            return currentRunId || 1;
+        }
+
+        function setStatus(msg, isError = false) {
+            const el = document.getElementById('status');
+            el.textContent = msg;
+            el.className = 'status ' + (isError ? 'error' : 'ok');
+        }
+
+        function renderTable(slips) {
+            if (!slips.length) { document.getElementById('result').innerHTML = '<p>No records.</p>'; return; }
+            const rows = slips.map(s => `
+            <tr>
+              <td>${s.name}</td>
+              <td>${fmt(s.basicSalary)}</td>
+              <td>${s.totalWorkingDays}</td>
+              <td>${s.daysPresent}</td>
+              <td>${fmt(s.grossPay)}</td>
+              <td>${fmt(s.pfDeduction)}</td>
+              <td>${fmt(s.professionalTax)}</td>
+              <td><strong>${fmt(s.netPay)}</strong></td>
+              <td><a href="/api/payroll/${s.runId || runIdFromMonth()}/slip/${s.employeeId}/print" target="_blank">🖨️ Print</a></td>
+            </tr>`).join('');
+            document.getElementById('result').innerHTML = `
+            <table>
+              <thead><tr>
+                <th>Employee</th><th>Basic</th><th>Working Days</th><th>Present</th>
+                <th>Gross Pay</th><th>PF</th><th>Prof Tax</th><th>Net Pay</th><th>Actions</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>`;
+        }
+
+        async function runPayroll() {
+            setStatus('Running payroll…');
+            const res = await fetch('/api/payroll/run', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ month: +month(), year: +year() })
+            });
+            if (res.status === 409) { setStatus('Payroll already exists for this month/year.', true); return; }
+            if (!res.ok) { setStatus('Error running payroll.', true); return; }
+            const data = await res.json();
+            setStatus(`Payroll run successful — ${data.length} employees processed.`);
+            renderTable(data);
+        }
+
+        async function loadPayroll() {
+            setStatus('Loading…');
+            const res = await fetch(`/api/payroll/${month()}/${year()}`);
+            if (res.status === 404) { setStatus('No payroll found for this period.', true); return; }
+            const result = await res.json();
+            const data = result.data || result;
+            if (data.length > 0 && data[0].runId) {
+                currentRunId = data[0].runId;
+            }
+            setStatus(`Showing payroll for ${month()}/${year()}`);
+            renderTable(data);
+        }
+    </script>
+</body>
+</html>

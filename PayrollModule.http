@@ -1,0 +1,6 @@
+@PayrollModule_HostAddress = http://localhost:5268
+
+GET {{PayrollModule_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
